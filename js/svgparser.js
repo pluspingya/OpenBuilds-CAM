@@ -6,28 +6,11 @@ lwsvgparser.onTag(function(tag) {
   // console.log('onTag:', tag);
 });
 
-// Load multiple files (sync)
-function loadFiles(files) {
-  var file = files.shift();
-  loadFile(file).then(function() {
-    files.length && loadFiles(files);
-  });
+async function loadSVGFile(file) {
+  await lwsvgparser.loadFromFile(file);
+  var tags = await lwsvgparser.parse();
+  return createSVGDrawing(file.name, tags, false);
 }
-
-// Load one file
-function loadSVGFile(file) {
-  // Load SVG from file
-  console.log(file)
-  return lwsvgparser.loadFromFile(file).then(function(element) {
-      return lwsvgparser.parse().then(function(tags) {
-        drawFile(file.name, tags, false);
-      });
-    })
-    .catch(function(error) {
-      // console.error('error:', error);
-    });
-}
-
 
 // // Draw ------------------------------------------------------------------------
 //
@@ -54,6 +37,11 @@ function svgtraverse(tag, callback) {
 };
 
 function drawFile(name, tag, flip) {
+  objectsInScene.push(createSVGDrawing(name, tag, flip));
+  fillTree();
+}
+
+function createSVGDrawing(name, tag, flip) {
   var editor = lwsvgparser.editor.name
   var version = parseFloat(lwsvgparser.editor.version)
   console.log(lwsvgparser)
@@ -109,8 +97,7 @@ function drawFile(name, tag, flip) {
     }
   });
 
-  objectsInScene.push(svgtagobject)
-  fillTree();
+  return svgtagobject;
 }
 
 

@@ -115,33 +115,51 @@ errorHandlerJS = function() {
 };
 
 // Function to execute when opening file (triggered by fileOpen.addEventListener('change', readFile, false); )
+var drawingImportQueue = Promise.resolve();
+
 function readFile(evt) {
-
-
-  // setTimeout(function() {
-  console.group("New FileOpen Event:");
-  console.log(evt);
-  console.groupEnd();
-  // Close the menu
-  $("#drop1").dropdown("toggle");
-
-  // Files
-  var files = evt.target.files || evt.dataTransfer.files;
-
-  if (files.length > 0) {
-    $('#documentstree').hide();
-    $('#documentactivity').show();
-  }
-
-  for (var i = 0; i < files.length; i++) {
-    if (files[i].name.match(/.obc$/i) || files[i].name.match(/.obc$/i)) {
-      loadWorkspace(files[i])
-    } else {
-
-      loadFile(files[i]);
+  var files = Array.from(evt.target.files || evt.dataTransfer.files);
+  var drawings = files.filter(function(file) {
+    if (/\.obc$/i.test(file.name)) {
+      loadWorkspace(file);
+      return false;
     }
+    return true;
+  });
+  if (drawings.length) {
+    // The SVG and bitmap importers share parser state.
+    drawingImportQueue = drawingImportQueue.then(function() {
+      return importDrawings(drawings);
+    }).catch(function(error) {
+      console.error(error);
+      Metro.toast.create('Could not place the imported drawing.', null, 6000, 'bg-red');
+    });
   }
-  // }, 0)
+}
+
+async function importDrawings(files) {
+  var drawings = [];
+  $('#documentstree').hide();
+  $('#documentactivity').show();
+  try {
+    for (var file of files) {
+      try {
+        var drawing = await loadFile(file);
+        if (drawing) drawings.push(drawing);
+      } catch (error) {
+        console.error(file.name, error);
+        Metro.toast.create('Could not read ' + $('<span>').text(file.name).html(), null, 6000, 'bg-red');
+      }
+    }
+    if (!drawings.length || !await placeDrawingsOnStock(drawings)) return;
+    storeUndo(true);
+    objectsInScene.push.apply(objectsInScene, drawings);
+    fillTree();
+    resetView();
+  } finally {
+    $('#documentstree').show();
+    $('#documentactivity').hide();
+  }
 }
 
 // drag/drop
@@ -172,137 +190,12 @@ function initDragDrop() {
   dropTarget.addEventListener('dragleave', onDragLeave, false);
 }
 
-// load file
-function loadFile(f) {
-  // Filereader
-  storeUndo(true);
-  if (f) {
-    var r = new FileReader();
-    if (f.name.match(/.dxf$/i)) {
-      // console.log(f.name + " is a DXF file");
-      // console.log('Reader: ', r)
-      r.readAsText(f);
-      r.onload = function(e) {
-        dxf = r.result;
-        drawDXF(dxf, f.name);
-        printLog('DXF Opened', msgcolor, "file");
-        // putFileObjectAtZero();
-        resetView();
-      };
-    } else if (f.name.match(/.svg$/i)) {
-      // console.log(f.name + " is a SVG file");
-      loadSVGFile(f)
-      printLog('SVG Opened', msgcolor, "file");
-      resetView();
-      // } else if (f.name.match(/.gcode$/i)) {
-      //   r.readAsText(f);
-      //   r.onload = function(event) {
-      //     // cleanupThree();
-      //     $("#gcodefile").show();
-      //     document.getElementById('gcodepreview').value = this.result;
-      //     printLog('GCODE Opened', msgcolor, "file");
-      //     resetView();
-      //     setTimeout(function() {
-      //       openGCodeFromText();
-      //     }, 500);
-      //   };
-      // } else if (f.name.match(/.nc$/i)) {
-      //   r.readAsText(f);
-      //   r.onload = function(event) {
-      //     // cleanupThree();
-      //     $("#gcodefile").show();
-      //     document.getElementById('gcodepreview').value = this.result;
-      //     printLog('GCODE Opened', msgcolor, "file");
-      //     resetView();
-      //     setTimeout(function() {
-      //       openGCodeFromText();
-      //     }, 500);
-      //   };
-      // } else if (f.name.match(/.stl$/i)) {
-      //   //r.readAsText(f);
-      //   // Remove the UI elements from last run
-      //   console.group("STL File");
-      //   var stlloader = new MeshesJS.STLLoader();
-      //   r.onload = function(event) {
-      //     // cleanupThree();
-      //     // Parse ASCII STL
-      //     if (typeof r.result === 'string') {
-      //       stlloader.loadString(r.result);
-      //       return;
-      //     }
-      //     // buffer reader
-      //     var view = new DataView(this.result);
-      //     // get faces number
-      //     var faces;
-      //     try {
-      //       faces = view.getUint32(80, true);
-      //     } catch (error) {
-      //       self.onError(error);
-      //       return;
-      //     }
-      //     // is binary ?
-      //     var binary = view.byteLength == (80 + 4 + 50 * faces);
-      //     if (!binary) {
-      //       // get the file contents as string
-      //       // (faster than convert array buffer)
-      //       r.readAsText(f);
-      //       return;
-      //     }
-      //     // parse binary STL
-      //     stlloader.loadBinaryData(view, faces, 100, window, f);
-      //   };
-      //   // start reading file as array buffer
-      //   r.readAsArrayBuffer(f);
-      //   printLog('STL Opened', msgcolor, "file");
-      //   console.log("Opened STL, and asking user for Slice settings");
-      //   console.groupEnd();
-      //   $('#stlslice').modal('show');
-    } else if (f.name.match(/\.(gif|jpg|jpeg|tiff|png|bmp)$/i)) {
-      r.onload = function(e) {
-        traceFromImg(e, f);
-        // $('#imageThumb').attr('src', e.target.result);
-      }
-      r.readAsDataURL(f);
-
-    } else if (f.name.match(/.gtl$/i) || f.name.match(/.gbl$/i) || f.name.match(/.gbr$/i) || f.name.match(/.GTL$/i) || f.name.match(/.GBL$/i) || f.name.match(/.GBR$/i)) {
-      // console.log(f.name + " is a DXF file");
-      // console.log('Reader: ', r)
-      r.readAsText(f);
-      r.onload = function(e) {
-        var gerbdata = r.result;
-        parseGerber(gerbdata, f.name);
-        printLog('Gerber Opened');
-        resetView();
-      };
-    } else if (f.name.match(/.txt$/i) || f.name.match(/.TXT$/i)) { // Excellon Drill File
-      r.readAsText(f);
-      r.onload = function(e) {
-        var gerbdata = r.result;
-        parseExcellon(gerbdata, f.name);
-        printLog('Gerber Opened');
-        resetView();
-      };
-    } else {
-      // Not usable
-    }
-  }
-  // $('#filestatus').hide();
-  // $('#tree-cam-menu').click();
-  if (control) {
-    scene.remove(control);
-    controls.reset();
-  }
-  setTimeout(function() {
-    fillTree();
-  }, 250);
-  setTimeout(function() {
-    resetView();
-  }, 300);
-  setTimeout(function() {
-    $('#documentstree').show();
-    $('#documentactivity').hide();
-  }, 400)
-
+async function loadFile(file) {
+  if (/\.svg$/i.test(file.name)) return loadSVGFile(file);
+  if (/\.(gif|jpe?g|tiff|png|bmp)$/i.test(file.name)) return traceFromImg(file);
+  if (/\.dxf$/i.test(file.name)) return parseDrawingDXF(await file.text(), file.name);
+  if (/\.(gtl|gbl|gbr)$/i.test(file.name)) return parseGerber(await file.text(), file.name);
+  if (/\.(txt|dri)$/i.test(file.name)) return parseExcellon(await file.text(), file.name);
 }
 
 function saveFile() {

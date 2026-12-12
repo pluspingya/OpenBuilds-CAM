@@ -64,3 +64,40 @@ test('swept cutter clips to offset stock, cuts ramps and stops at the base', () 
   cam.setJobStock(blank);
   assert.equal(at(10, 10), 0);
 });
+
+test('import centers a registered batch on the stock surface and preserves it on reload', async () => {
+  const cam = loadCam();
+  cam.setJobStock(blank);
+  const drawings = [5, 15].map(x => {
+    const group = new THREE.Group();
+    const circle = new THREE.Line(new THREE.CircleGeometry(2, 32));
+    circle.position.set(x, 8, 3);
+    group.add(circle);
+    return group;
+  });
+  assert.ok(await cam.placeDrawingsOnStock(drawings));
+  const restored = drawings.map(d => new THREE.ObjectLoader().parse(d.toJSON()));
+  const boxes = restored.map(d => new THREE.Box3().setFromObject(d));
+  assert.deepEqual(boxes[0].getCenter(new THREE.Vector3()).toArray(), [55, 40, 0]);
+  assert.deepEqual(boxes[1].getCenter(new THREE.Vector3()).toArray(), [65, 40, 0]);
+  assert.deepEqual(boxes[0].getSize(new THREE.Vector3()).toArray(), [4, 4, 0]);
+});
+
+test('margins reference the stock edges and cancelling an oversize import preserves its geometry', async () => {
+  const cam = loadCam();
+  const drawing = new THREE.Group();
+  const geo = new THREE.Geometry();
+  geo.vertices.push(new THREE.Vector3(-3, 0, 5), new THREE.Vector3(7, 5, 5));
+  drawing.add(new THREE.Line(geo));
+  await cam.placeDrawingsOnStock([drawing]);
+  assert.deepEqual(geo.vertices[0].toArray(), [-3, 0, 5]);
+  cam.setJobStock({...blank, width: 4});
+  cam.askDrawingMargins = async () => null;
+  assert.equal(await cam.placeDrawingsOnStock([drawing]), false);
+  assert.deepEqual(geo.vertices[0].toArray(), [-3, 0, 5]);
+  cam.setJobStock({...blank, origin: 'stock', askMargins: true});
+  cam.askDrawingMargins = async () => ({left: 2, bottom: 4});
+  assert.ok(await cam.placeDrawingsOnStock([drawing]));
+  assert.deepEqual(geo.vertices[0].toArray(), [32, 24, 0]);
+  assert.deepEqual(geo.vertices[1].toArray(), [42, 29, 0]);
+});

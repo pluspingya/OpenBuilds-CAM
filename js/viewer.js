@@ -593,7 +593,7 @@ function resetView(object) {
         var object = objectsInScene[i].clone();
         insceneGrp.add(object)
       }
-      // scene.add(insceneGrp)
+      if (stockMesh) insceneGrp.add(stockMesh.clone(false));
       viewExtents(insceneGrp);
       // scene.remove(insceneGrp)
     } else {

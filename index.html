@@ -560,6 +560,7 @@
 								<option value="stock">Stock lower-left, top surface</option>
 								<option value="board">Spoilboard lower-left, board surface</option>
 							</select></label>
+							<label><input type="checkbox" name="askMargins"> Ask for margins when importing drawings</label>
 						</fieldset>
 					</div>
 					<div class="dialog-actions">
@@ -568,6 +569,18 @@
 					</div>
 				</form>
 			</div>
+
+			<dialog id="drawingPlacement" aria-labelledby="drawingPlacementTitle">
+				<form method="dialog">
+					<h4 id="drawingPlacementTitle">Place drawing on stock</h4>
+					<p id="drawingPlacementSize"></p>
+					<label>Left margin (mm)<input name="left" type="number" step="any" required></label>
+					<label>Bottom margin (mm)<input name="bottom" type="number" step="any" required></label>
+					<p id="drawingPlacementHint"></p>
+					<button class="button primary" value="place">Place drawing</button>
+					<button class="button" value="cancel" formnovalidate>Cancel import</button>
+				</form>
+			</dialog>
 
 			<div class="dialog dark" data-overlay-click-close="true" data-role="dialog" id="statusmodal" data-to-top="true" data-width="540">
 				<div class="dialog-title" id="statusTitle">Status title </div>

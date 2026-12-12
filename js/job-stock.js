@@ -11,6 +11,7 @@ function openStockSettings() {
   Object.keys(defaultStock).forEach(function(key) {
     fields.namedItem(key).value = settings[key];
   });
+  fields.askMargins.checked = settings.askMargins === true;
   fields.enabled.checked = !!jobStock;
   fields.dimensions.disabled = !jobStock;
   Metro.dialog.open('#stockDialog');
@@ -21,7 +22,7 @@ function applyStockSettings(event) {
   var fields = event.target.elements;
   var next = null;
   if (fields.enabled.checked) {
-    next = {origin: fields.origin.value};
+    next = {origin: fields.origin.value, askMargins: fields.askMargins.checked};
     ['width', 'length', 'height', 'x', 'y'].forEach(function(key) {
       next[key] = fields.namedItem(key).valueAsNumber;
     });
@@ -135,4 +136,71 @@ function cutStock(from, to, radius) {
     }
   }
   positions.needsUpdate = true;
+}
+
+// Place a selection of drawing files as one layout so registered layers stay aligned.
+async function placeDrawingsOnStock(drawings) {
+  if (!jobStock) return true;
+  var bounds = new THREE.Box3();
+  drawings.forEach(function(drawing) { bounds.expandByObject(drawing); });
+  if (bounds.isEmpty()) return true;
+
+  var size = bounds.getSize(new THREE.Vector3());
+  var spareX = jobStock.width - size.x;
+  var spareY = jobStock.length - size.y;
+  var margins = {left: spareX / 2, bottom: spareY / 2};
+  if (jobStock.askMargins || spareX < 0 || spareY < 0) {
+    margins = await askDrawingMargins(size, spareX, spareY);
+    if (!margins) return false;
+  }
+
+  var move = new THREE.Matrix4().makeTranslation(
+    jobStock.x + margins.left - bounds.min.x,
+    jobStock.y + margins.bottom - bounds.min.y,
+    -bounds.min.z
+  );
+  // CAM clones individual entities and serializes their vertices for its workers.
+  // Bake their world transforms now, including source offsets such as DXF circle centres.
+  drawings.forEach(function(drawing) {
+    drawing.traverse(function(entity) {
+      if (entity.geometry) {
+        if (entity.geometry.parameters && entity.geometry.isGeometry) {
+          entity.geometry = new THREE.Geometry().copy(entity.geometry);
+        }
+        entity.geometry.applyMatrix(new THREE.Matrix4().multiplyMatrices(move, entity.matrixWorld));
+      }
+      entity.position.set(0, 0, 0);
+      entity.rotation.set(0, 0, 0);
+      entity.scale.set(1, 1, 1);
+    });
+    drawing.updateMatrixWorld(true);
+  });
+  return true;
+}
+
+function askDrawingMargins(size, spareX, spareY) {
+  var dialog = document.getElementById('drawingPlacement');
+  var fields = dialog.querySelector('form').elements;
+  function setMargin(input, available) {
+    input.min = Math.min(0, available);
+    input.max = Math.max(0, available);
+    input.value = available / 2;
+  }
+  setMargin(fields.left, spareX);
+  setMargin(fields.bottom, spareY);
+  document.getElementById('drawingPlacementSize').textContent =
+    'Drawing ' + size.x.toFixed(2) + ' × ' + size.y.toFixed(2) + ' mm on ' +
+    jobStock.width + ' × ' + jobStock.length + ' mm stock.';
+  document.getElementById('drawingPlacementHint').textContent = spareX < 0 || spareY < 0
+    ? 'The drawing exceeds the stock at its original size. Negative margins indicate overhang.'
+    : 'The suggested margins center the drawing.';
+  dialog.returnValue = 'cancel';
+  return new Promise(function(resolve) {
+    dialog.addEventListener('close', function() {
+      resolve(dialog.returnValue === 'place'
+        ? {left: fields.left.valueAsNumber, bottom: fields.bottom.valueAsNumber}
+        : null);
+    }, {once: true});
+    dialog.showModal();
+  });
 }

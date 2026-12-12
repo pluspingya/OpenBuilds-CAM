@@ -2,6 +2,10 @@ var inflateGrp;
 var fileParentGroup;
 
 function drawDXF(file, fileName) {
+  objectsInScene.push(parseDrawingDXF(file, fileName));
+}
+
+function parseDrawingDXF(file, fileName) {
 
   // console.group("DXF File:")
   yflip = false;
@@ -56,11 +60,10 @@ function drawDXF(file, fileName) {
   // putFileObjectAtZero(fileObject);
   // scene.add(fileObject);
   // calcZeroOffset(fileObject)
-  objectsInScene.push(fileObject)
   layers = [];
   layers = row.unique();
   viewExtents(fileParentGroup);
   svgxpos = 0;
   svgypos = 0;
-  // console.groupEnd();
+  return fileObject;
 };
