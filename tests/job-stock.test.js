@@ -101,3 +101,18 @@ test('margins reference the stock edges and cancelling an oversize import preser
   assert.deepEqual(geo.vertices[0].toArray(), [32, 24, 0]);
   assert.deepEqual(geo.vertices[1].toArray(), [42, 29, 0]);
 });
+
+test('stock placement translates every corner of a closed DXF polyline exactly once', async () => {
+  const cam = loadCam();
+  cam.THREE = {...THREE, FontLoader: class { load() {} }};
+  vm.runInContext(fs.readFileSync(require.resolve('../lib/dxf/three-dxf.js'), 'utf8'), cam);
+  const drawing = new THREE.Group();
+  const corners = [[2, 3], [14, 3], [14, 9], [2, 9]];
+  drawing.add(cam.drawLine({shape: true, color: 1, vertices: corners.map(([x, y]) => ({x, y}))}, 0));
+  cam.setJobStock(blank);
+  await cam.placeDrawingsOnStock([drawing]);
+  const expected = [...corners, corners[0]].map(([x, y]) => [x + 52, y + 34, 0]);
+  for (const group of [drawing, new THREE.ObjectLoader().parse(drawing.toJSON())]) {
+    assert.deepEqual(group.children[0].geometry.vertices.map(v => v.toArray()), expected);
+  }
+});
