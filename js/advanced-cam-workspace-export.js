@@ -25,6 +25,7 @@ window.onbeforeunload = saveOnClose;
 
 function saveOnClose() {
   var obspace = {
+    stock: jobStock,
     objects: {},
     toolpaths: {}
   };
@@ -46,7 +47,7 @@ function saveOnClose() {
 function loadLastClosedOnPageload() {
   var lastWorkspace = localStorage.getItem('lastWorkspace');
   if (lastWorkspace) {
-    if (Object.size(JSON.parse(lastWorkspace).objects) > 0 || Object.size(JSON.parse(lastWorkspace).toolpaths) > 0) {
+    if (JSON.parse(lastWorkspace).stock || Object.size(JSON.parse(lastWorkspace).objects) > 0 || Object.size(JSON.parse(lastWorkspace).toolpaths) > 0) {
 
       Metro.dialog.create({
         width: 500,
@@ -99,6 +100,7 @@ function storeUndo(clearArray) {
     redoStore.length = 0;
   }
   var obspace = {
+    stock: jobStock,
     objects: {},
     toolpaths: {}
   };
@@ -118,6 +120,7 @@ function storeUndo(clearArray) {
 
 function storeRedo() {
   var obspace = {
+    stock: jobStock,
     objects: {},
     toolpaths: {}
   };
@@ -173,6 +176,7 @@ function saveExportWorkspace(filename) {
   }
 
   var obspace = {
+    stock: jobStock,
     objects: {},
     toolpaths: {}
   };
@@ -250,6 +254,8 @@ function parseLoadWorkspace(json, resetViewAfter) {
   } else {
     var newWorkspace = json;
   }
+  trashGcode();
+  setJobStock(newWorkspace.stock);
   $('#documentstree').hide();
   $('#documentactivity').show();
   for (var key in newWorkspace.objects) {

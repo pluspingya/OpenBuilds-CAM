@@ -597,7 +597,7 @@ function resetView(object) {
       viewExtents(insceneGrp);
       // scene.remove(insceneGrp)
     } else {
-      viewExtents(helper);
+      viewExtents(stockMesh || helper);
     }
   } else {
     viewExtents(object);

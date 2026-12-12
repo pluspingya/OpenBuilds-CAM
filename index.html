@@ -147,7 +147,7 @@
 
 										<div class="group">
 											<div class="ribbon-group">
-												<button class="ribbon-icon-button" onclick="storeUndo(true); objectsInScene.length = 0; toolpathsInScene.length = 0; trashGcode(); fillTree(); $('.workspaceTitle').html('');">
+												<button class="ribbon-icon-button" onclick="storeUndo(true); objectsInScene.length = 0; toolpathsInScene.length = 0; setJobStock(null); trashGcode(); fillTree(); $('.workspaceTitle').html('');">
 													<span class="icon">
 														<span class="far fa-file"></span>
 													</span>
@@ -182,6 +182,9 @@
 													</ul>
 												</div>
 											</div>
+											<button class="ribbon-icon-button" onclick="openStockSettings()">
+												<span class="icon fas fa-cube"></span><span class="caption">Job Stock</span>
+											</button>
 											<span class="title">Project</span>
 										</div>
 
@@ -541,6 +544,31 @@
 		<div oncontextmenu="return false;" id="viewerContext"></div> -->
 			<!-- avoiding popup when right mouse is clicked -->
 
+			<div class="dialog dark" data-role="dialog" id="stockDialog" data-width="420">
+				<div class="dialog-title">Job stock</div>
+				<form id="stockForm" onsubmit="applyStockSettings(event)">
+					<div class="dialog-content">
+						<label><input type="checkbox" name="enabled" onchange="this.form.elements.dimensions.disabled = !this.checked"> Use rectangular stock</label>
+						<fieldset name="dimensions">
+							<legend>Dimensions and placement (mm)</legend>
+							<label>Width (X)<input name="width" type="number" min="0.0001" step="any" required></label>
+							<label>Length (Y)<input name="length" type="number" min="0.0001" step="any" required></label>
+							<label>Height (Z)<input name="height" type="number" min="0.0001" step="any" required></label>
+							<label>Left edge on spoilboard (X)<input name="x" type="number" step="any" required></label>
+							<label>Bottom edge on spoilboard (Y)<input name="y" type="number" step="any" required></label>
+							<label>Work zero (0, 0, 0)<select name="origin">
+								<option value="stock">Stock lower-left, top surface</option>
+								<option value="board">Spoilboard lower-left, board surface</option>
+							</select></label>
+						</fieldset>
+					</div>
+					<div class="dialog-actions">
+						<button type="button" class="button js-dialog-close">Cancel</button>
+						<button type="submit" class="button primary">Apply</button>
+					</div>
+				</form>
+			</div>
+
 			<div class="dialog dark" data-overlay-click-close="true" data-role="dialog" id="statusmodal" data-to-top="true" data-width="540">
 				<div class="dialog-title" id="statusTitle">Status title </div>
 				<div class="dialog-content">
@@ -654,6 +682,7 @@
 	<script type="text/javascript" src="js/advanced-cam-viewer-select.js"></script>
 	<script type="text/javascript" src="js/advanced-cam-workspace-export.js"></script>
 	<script type="text/javascript" src="js/advanced-cam-pretty-render.js"></script>
+	<script type="text/javascript" src="js/job-stock.js"></script>
 	<script type="text/javascript" src="js/advanced-cam-sim.js"></script>
 	<script type="text/javascript" src="js/advanced-cam-keyboard-bindings.js"></script>
 	<script type="text/javascript" src="js/advanced-cam-transforms.js"></script>

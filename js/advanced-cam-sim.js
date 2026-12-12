@@ -28,6 +28,7 @@ function toScreenPosition(obj, camera) {
 
 function simstop() {
   simstopped = true;
+  TweenMax.killTweensOf(cone.position);
   $('#runSimBtn').show()
   $('#stopSimBtn').hide()
   timefactor = 1;
@@ -52,7 +53,7 @@ function simSpeed() {
 }
 
 function sim(startindex) {
-  if (typeof(object) == 'undefined' || !scene.getObjectByName('gcodeobject')) {
+  if (!object || !object.userData.lines.length) {
     console.log('No Gcode in Preview yet')
     var message = `No Gcode in Preview yet: Please setup toolpaths, and generate G-Code before running simulation`
     Metro.toast.create(message, null, 10000, 'bg-red');
@@ -69,12 +70,35 @@ function sim(startindex) {
     };
     clearSceneFlag = true;
     cone.visible = true
-    var posx = object.userData.lines[0].p2.x; //- (sizexmax/2);
-    var posy = object.userData.lines[0].p2.y; //- (sizeymax/2);
-    var posz = object.userData.lines[0].p2.z + 20;
-    cone.position.x = posx;
-    cone.position.y = posy;
-    cone.position.z = posz;
+    var lines = object.userData.lines;
+    var origin = object.position;
+    var scale = object.scale.x;
+    var radius = 0;
+    var tip = origin.clone();
+    var previousTip = tip.clone();
+
+    function readToolComment(line) {
+      var text = line.args.text || '';
+      if (/^; (Operation |End CAM operations)/.test(text)) radius = 0;
+      var diameter = /^; Endmill Diameter:\s*([\d.]+)/.exec(text);
+      if (diameter) radius = Number(diameter[1]) / 2;
+    }
+
+    function endpoint(line) {
+      return new THREE.Vector3(line.p2.x, line.p2.y, line.p2.z).multiplyScalar(scale).add(origin);
+    }
+
+    if (jobStock) setJobStock(jobStock);
+    for (var i = 0; i < startindex; i++) {
+      var line = lines[i];
+      readToolComment(line);
+      if (line.args.isFake) continue;
+      tip.copy(endpoint(line));
+      if (line.p2.g1) cutStock(previousTip, tip, radius);
+      previousTip.copy(tip);
+    }
+    cone.position.copy(tip);
+    cone.position.z += 20;
     cone.material = new THREE.MeshPhongMaterial({
       color: 0x28a745,
       specular: 0x0000ff,
@@ -91,68 +115,34 @@ function sim(startindex) {
     $('#stopSimBtn').show()
     $('#editorContextMenu').hide() // sometimes we launch sim(linenum) from the context menu... close it once running
     var runSim = function() {
-      // editor.gotoLine(simIdx + 1)
+      // Comments identify operation boundaries and the current milling cutter.
+      while (simIdx < lines.length && lines[simIdx].args.isFake) {
+        readToolComment(lines[simIdx++]);
+      }
+      if (simIdx === lines.length) return simstop();
       $('#gcodesent').html(simIdx + 1);
-      // $('#simgcode').html(object.userData.lines[simIdx].args.origtext);
-      var posx = object.userData.lines[simIdx].p2.x; //- (sizexmax/2);
-      var posy = object.userData.lines[simIdx].p2.y; //- (sizeymax/2);
-      var posz = object.userData.lines[simIdx].p2.z;
-
-      if (object.userData.lines[simIdx].args.isFake) {
-        if (object.userData.lines[simIdx].args.text.length < 1) {
-          var text = "empty line"
-        } else {
-          var text = object.userData.lines[simIdx].args.text
-        }
-        var simTime = 0.01 / timefactor;
-      } else {
-        var text = object.userData.lines[simIdx].args.cmd
-        var simTime = object.userData.lines[simIdx].p2.timeMins / timefactor;
-      }
-      if (object.userData.lines[simIdx].p2.feedrate == null) {
-        var feedrate = 0.00
-        simTime = 0.01
-      } else {
-        var feedrate = object.userData.lines[simIdx].p2.feedrate
-      }
-
-      // if (simTime < 0.1) { simTime = 0.1};
-      var simTimeInSec = simTime * 60;
-      if (!object.userData.lines[simIdx].args.isFake) {
-        TweenMax.to(cone.position, simTimeInSec, {
-          x: posx,
-          y: posy,
-          z: posz + 20,
-          onComplete: function() {
-            if (simstopped == true) {
-              //return
-              simstop();
-            } else {
-              simIdx++;
-              if (simIdx < object.userData.lines.length) {
-                runSim();
-              } else {
-                simstop();
-              }
-            }
-          }
-        })
-      } else {
-        if (simstopped == true) {
-          //return
-          simstop();
-        } else {
+      var line = lines[simIdx];
+      var target = endpoint(line);
+      var seconds = line.p2.feedrate == null ? 0.01 : line.p2.timeMins * 60;
+      TweenMax.to(cone.position, seconds / timefactor, {
+        x: target.x,
+        y: target.y,
+        z: target.z + 20,
+        onUpdate: function() {
+          if (!jobStock || !line.p2.g1 || !radius) return;
+          tip.copy(cone.position);
+          tip.z -= 20;
+          cutStock(previousTip, tip, radius);
+          previousTip.copy(tip);
+        },
+        onComplete: function() {
+          previousTip.copy(target);
           simIdx++;
-          if (simIdx < object.userData.lines.length) {
-            runSim();
-          } else {
-            simstop();
-          }
+          if (simIdx < lines.length) runSim();
+          else simstop();
         }
-      }
-
+      });
     };
-    runSim(); //kick it off
+    runSim();
   }
-
 }
