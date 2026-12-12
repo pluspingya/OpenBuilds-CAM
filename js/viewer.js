@@ -252,6 +252,7 @@ function setBullseyePosition(x, y, z) {
 function init3D() {
 
   // events
+  $('#view-stock').change(updateStockVisibility);
   $('#view-docs').change(function() {
     clearSceneFlag = true;
   });
@@ -593,11 +594,11 @@ function resetView(object) {
         var object = objectsInScene[i].clone();
         insceneGrp.add(object)
       }
-      // scene.add(insceneGrp)
+      if (stockMesh && stockMesh.visible) insceneGrp.add(stockMesh.clone(false));
       viewExtents(insceneGrp);
       // scene.remove(insceneGrp)
     } else {
-      viewExtents(helper);
+      viewExtents(stockMesh && stockMesh.visible ? stockMesh : helper);
     }
   } else {
     viewExtents(object);

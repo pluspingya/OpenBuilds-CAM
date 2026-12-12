@@ -1,10 +1,12 @@
 function trashGcode() {
+  previewRevision++;
   simstop()
   if (scene.getObjectByName('gcodeobject')) {
     // console.log("Existing GCODE object: Cleaning up first")
     scene.remove(scene.getObjectByName('gcodeobject'))
-    object = false;
   }
+  object = false;
+  $('#generatetpgcode').prop('disabled', false).text('Generate G-Code');
   disableSim()
   $('#sendGcodeToMyMachine').prop('disabled', true);;
   $('#gcodesavebtn2').addClass('disabled');
@@ -30,6 +32,14 @@ function makeGcodeExec() {
 
   if (toolpathsInScene.length > 0) {
 
+    if (jobStock && jobStock.origin === 'board' && toolpathsInScene.some(function(path) {
+      return path.userData.visible && /^Plasma/.test(path.userData.camOperation) && path.userData.camPlasmaIHS === 'Yes';
+    })) {
+      trashGcode();
+      Metro.toast.create('Plasma touch-off sets Z zero at the material. Select stock-top zero or disable touch-off.', null, 6000, 'bg-red');
+      return;
+    }
+    var revision = ++previewRevision;
     $('#gcodejobs').empty();
 
     // Button on Ribbon Menu
@@ -44,6 +54,7 @@ function makeGcodeExec() {
 
 
     setTimeout(function() {
+      if (revision !== previewRevision) return;
       for (j = 0; j < toolpathsInScene.length; j++) {
         // console.log(toolpathsInScene[j].userData.visible)
         if (toolpathsInScene[j].userData.visible) {
@@ -52,6 +63,7 @@ function makeGcodeExec() {
             console.log(`Toolpath Error: Toolpath-` + j + ` has not been configured! Please configure the toolpath before creating G-Code`)
           } else {
             // todo: Settings params
+            var surfaceZ = -workOrigin().z;
             var rapidSpeed = 1000;
             var toolon = "";
             var tooloff = "";
@@ -72,8 +84,8 @@ function makeGcodeExec() {
 
             if (toolpathsInScene[j].userData.camOperation.indexOf('Pen') == 0) {
               if (toolpathsInScene[j].userData.plotterType == "Z-Axis") {
-                toolon = "G0 Z" + toolpathsInScene[j].userData.camPenDownZ + " ; Activate Pen";
-                tooloff = "G0 Z" + toolpathsInScene[j].userData.camPenUpZ + " ; Lift Pen";
+                toolon = "G0 Z" + (Number(toolpathsInScene[j].userData.camPenDownZ) + surfaceZ) + " ; Activate Pen";
+                tooloff = "G0 Z" + (Number(toolpathsInScene[j].userData.camPenUpZ) + surfaceZ) + " ; Lift Pen";
               } else {
                 var penMoveTime = toolpathsInScene[j].userData.camPenTime / 1000;
                 toolon = "M3S" + toolpathsInScene[j].userData.camPenDown + "\nG4 P" + penMoveTime + "; Move Servo";
@@ -163,6 +175,10 @@ function generateGcode(index, toolpathGrp, cutSpeed, plungeSpeed, spindleRpm, la
     }
   }
 
+
+  var origin = workOrigin();
+  var surfaceZ = -origin.z;
+  if (surfaceZ) clearanceHeight = Number(clearanceHeight) + surfaceZ;
 
   // Optimise gcode, send commands only when changed
   var isToolOn = false;
@@ -256,26 +272,26 @@ function generateGcode(index, toolpathGrp, cutSpeed, plungeSpeed, spindleRpm, la
             //g += "; Starting " + child.name + ": Closed?:" + child.userData.closed + "\n";
             var localPt2 = optimisedVertices[i + 1]; // The next point - used for ramp plunges
             var worldPt2 = toolpathGrp.localToWorld(localPt2.clone()); // The next point - used for ramp plunges
-            var xpos2 = worldPt2.x // The next point - used for ramp plunges
-            var ypos2 = worldPt2.y // The next point - used for ramp plunges
+            var xpos2 = worldPt2.x - origin.x // The next point - used for ramp plunges
+            var ypos2 = worldPt2.y - origin.y // The next point - used for ramp plunges
             if (child.geometry.type == "CircleGeometry") {
               xpos2 = (xpos2 + xpos_offset);
               ypos2 = (ypos2 + ypos_offset);
             }
-            var zpos2 = worldPt2.z;
+            var zpos2 = worldPt2.z - origin.z;
             if (zoffset) {
               zpos2 = zpos2 - zoffset;
             }
           }
           var localPt = optimisedVertices[i];
           var worldPt = toolpathGrp.localToWorld(localPt.clone());
-          var xpos = worldPt.x
-          var ypos = worldPt.y
+          var xpos = worldPt.x - origin.x
+          var ypos = worldPt.y - origin.y
           if (child.geometry.type == "CircleGeometry") {
             xpos = (xpos + xpos_offset);
             ypos = (ypos + ypos_offset);
           }
-          var zpos = worldPt.z;
+          var zpos = worldPt.z - origin.z;
           if (zoffset) {
             zpos = zpos - zoffset;
           }
@@ -313,7 +329,7 @@ function generateGcode(index, toolpathGrp, cutSpeed, plungeSpeed, spindleRpm, la
 
               if (toolpathsInScene[j].userData.camOperation.indexOf('Plasma') == 0) {
                 // then plunge at G0 to Z0 (No need to go slow, air)
-                //g += "\n" + g0 + " Z0\n"; // G0 to Z0 then Plunge!
+                //g += "\n" + g0 + " Z" + surfaceZ + "\n"; // approach the stock surface
 
                 // if the tool is not on, we need to turn it on
                 if (!isToolOn) {
@@ -322,7 +338,7 @@ function generateGcode(index, toolpathGrp, cutSpeed, plungeSpeed, spindleRpm, la
                     g += IHScommand + "\n";
                   }
 
-                  g += "\n" + g0 + " Z" + toolpathsInScene[j].userData.camPlasmaPierceHeight + "; Move to Pierce Height\n"; // Move to Pierce Height
+                  g += "\n" + g0 + " Z" + (Number(toolpathsInScene[j].userData.camPlasmaPierceHeight) + surfaceZ) + "; Move to Pierce Height\n"; // Move to Pierce Height
 
                   if (toolon) {
                     g += toolon
@@ -351,7 +367,7 @@ function generateGcode(index, toolpathGrp, cutSpeed, plungeSpeed, spindleRpm, la
                 }
               } else {
                 // then plunge at G0 to Z0 (No need to go slow, air)
-                g += "\n" + g0 + " Z0\n"; // G0 to Z0 then Plunge!
+                g += "\n" + g0 + " Z" + surfaceZ + "\n"; // approach the stock surface
               }
             }
 
@@ -382,13 +398,13 @@ function generateGcode(index, toolpathGrp, cutSpeed, plungeSpeed, spindleRpm, la
                   if (lastxyz.z) {
                     var zdelta = zpos - lastxyz.z;
                   } else {
-                    var zdelta = zpos - 0;
+                    var zdelta = zpos - surfaceZ;
                   }
                   // console.log(zdelta)
                   if (lastxyz.z) {
                     g += "\n" + g0 + " Z" + lastxyz.z + "; Position for Plunge\n "; // G0 to Z0 then Plunge!
                   } else {
-                    g += "\n" + g0 + " Z" + 0 + "; Position for Plunge\n"; // G0 to Z0 then Plunge!
+                    g += "\n" + g0 + " Z" + surfaceZ + "; Position for Plunge\n"; // G0 to Z0 then Plunge!
                   }
                   g += g1 + " F" + plungeSpeed;
                   g += " X" + npt[0].toFixed(4) + " Y" + npt[1].toFixed(4) + " Z" + (zpos - (zdelta / 2)).toFixed(4) + "\n"; // Move to XY position
@@ -483,6 +499,9 @@ function prepgcodefile() {
   var startgcode = document.getElementById('startgcode').value;
   var endgcode = document.getElementById('endgcode').value;
   var g = "; GCODE Generated by cam.openbuilds.com on " + date.yyyymmdd() + " \nG21 ; mm-mode\n"
+  if (jobStock) {
+    g += "; Work zero: " + (jobStock.origin === 'stock' ? "stock lower-left, top surface" : "spoilboard lower-left, board surface") + "\n";
+  }
   if (startgcode) {
     g += startgcode;
     g += "\n";
@@ -497,6 +516,7 @@ function prepgcodefile() {
     }
   }
   g += "\n";
+  if (jobStock) g += "; End CAM operations\n";
   if (endgcode) {
     g += endgcode;
   }
