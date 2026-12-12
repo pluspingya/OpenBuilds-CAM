@@ -116,3 +116,25 @@ test('stock placement translates every corner of a closed DXF polyline exactly o
     assert.deepEqual(group.children[0].geometry.vertices.map(v => v.toArray()), expected);
   }
 });
+
+test('stock visibility follows the view toggle across rebuilds and preserves simulated cuts', () => {
+  const cam = loadCam();
+  let checked = true;
+  cam.$ = selector => ({is: () => selector === '#view-stock' && checked});
+  cam.setJobStock(blank);
+  assert.equal(cam.stockMesh.visible, true);
+  checked = false;
+  cam.updateStockVisibility();
+  assert.equal(cam.stockMesh.visible, false);
+  cam.setJobStock(blank);
+  assert.equal(cam.stockMesh.visible, false);
+  const originalMesh = cam.stockMesh;
+  const point = {x: blank.x, y: blank.y, z: -3};
+  cam.cutStock(point, point, 2);
+  checked = true;
+  cam.updateStockVisibility();
+  assert.equal(cam.stockMesh, originalMesh);
+  assert.equal(cam.stockMesh.visible, true);
+  assert.equal(cam.stockMesh.geometry.attributes.position.getZ(cam.stockColumns + 4), -3);
+  assert.equal(cam.workOrigin().z, -blank.height);
+});

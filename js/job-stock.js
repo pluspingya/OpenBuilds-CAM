@@ -41,6 +41,10 @@ function workOrigin() {
     : new THREE.Vector3(jobStock.x, jobStock.y, 0);
 }
 
+function updateStockVisibility() {
+  if (stockMesh) stockMesh.visible = $('#view-stock').is(':checked');
+}
+
 function setJobStock(settings) {
   if (stockMesh) {
     workspace.remove(stockMesh, stockAxes);
@@ -96,6 +100,7 @@ function setJobStock(settings) {
   stockMesh.position.set(jobStock.x, jobStock.y, 0);
   stockAxes = new THREE.AxesHelper(Math.min(jobStock.width, jobStock.length) / 8);
   stockAxes.position.copy(workOrigin());
+  updateStockVisibility();
   workspace.add(stockMesh, stockAxes);
 }
 
